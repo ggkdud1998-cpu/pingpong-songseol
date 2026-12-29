@@ -783,7 +783,6 @@ button:disabled { opacity: 0.35; pointer-events: none; }
   <div class="tabs-row">
     <div class="seg" role="tablist">
       <button type="button" class="active" data-tab="ranking">랭킹</button>
-      <button type="button" data-tab="matches">최근 경기</button>
       <button type="button" data-tab="doubles">복식</button>
     </div>
     <div class="chips" id="divisionChips"></div>
@@ -800,8 +799,8 @@ button:disabled { opacity: 0.35; pointer-events: none; }
   <div class="doubles-wrap" id="doublesSection" style="display:none;">
     <div class="fee-summary-card">
       <div class="section-head">
-        <div class="section-title">💰 복식 패배 회비 현황</div>
-        <span class="hint">팀 질 때마다 1,000원</span>
+        <div class="section-title">💰 미납금 현황</div>
+        <span class="hint">복식 패배 회비 · 선수별 정산</span>
       </div>
       <div class="fee-grid">
         <div class="fee-box">
@@ -822,27 +821,12 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     <div class="card doubles-card-pad">
       <div class="section-head">
         <div class="section-title">
-          <span>복식 조합 순위</span>
-          <span class="comments-count" id="doublesPairCount">0</span>
+          <span>선수별 미납금</span>
+          <span class="comments-count" id="feePlayerCount">0</span>
         </div>
-        <div class="section-actions" id="doublesAdminBtns" style="display:none;">
-          <button type="button" class="mini-btn" id="btnNewPair">+ 조합 추가</button>
-          <button type="button" class="mini-btn primary" id="btnNewDoublesMatch">+ 복식 기록</button>
-        </div>
+        <span class="hint" id="feeHint">항목을 눌러 상세 보기</span>
       </div>
-      <div class="filter-chips" id="doublesFilterChips"></div>
-      <div class="filter-summary" id="doublesFilterSummary" style="display:none;"></div>
-      <div class="rank-list" id="doublesPairList"></div>
-    </div>
-
-    <div class="card doubles-card-pad">
-      <div class="section-head">
-        <div class="section-title">
-          <span>최근 복식 경기</span>
-          <span class="comments-count" id="doublesMatchCount">0</span>
-        </div>
-      </div>
-      <div class="rank-list" id="doublesMatchList"></div>
+      <div class="rank-list" id="playerFeeList"></div>
     </div>
   </div>
 
@@ -1195,6 +1179,57 @@ button:disabled { opacity: 0.35; pointer-events: none; }
   </div>
 </div>
 
+<!-- Player Fee Edit Sheet -->
+<div class="backdrop" id="playerFeeSheet">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div>
+        <div class="sheet-title" id="pfName">-</div>
+        <div class="hint" id="pfSub">미납금 관리</div>
+      </div>
+      <button class="round-btn" type="button" data-close="playerFeeSheet" aria-label="닫기">×</button>
+    </div>
+    <div class="fee-grid">
+      <div class="fee-box">
+        <div class="fee-box-label">누적 회비</div>
+        <div class="fee-box-val" id="pfTotalView">0원</div>
+      </div>
+      <div class="fee-box">
+        <div class="fee-box-label">정산 완료</div>
+        <div class="fee-box-val paid" id="pfPaidView">0원</div>
+      </div>
+      <div class="fee-box">
+        <div class="fee-box-label">남은 미납</div>
+        <div class="fee-box-val owed" id="pfOwedView">0원</div>
+      </div>
+    </div>
+    <div id="pfAdminPanel" style="display:none;flex-direction:column;gap:12px;">
+      <div class="sheet-actions">
+        <button class="btn" type="button" id="pfAdd1kBtn">+1,000원 부과</button>
+        <button class="btn" type="button" id="pfPay1kBtn">1,000원 정산</button>
+      </div>
+      <div class="sheet-actions">
+        <button class="btn" type="button" id="pfAdd500Btn">+500원 부과</button>
+        <button class="btn primary" type="button" id="pfPayAllBtn">전액 정산 완료</button>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="pfTotalInput">누적 회비 직접 입력 (원)</label>
+          <input id="pfTotalInput" type="number" min="0" step="500" value="0">
+        </div>
+        <div class="field">
+          <label for="pfPaidInput">정산 완료 직접 입력 (원)</label>
+          <input id="pfPaidInput" type="number" min="0" step="500" value="0">
+        </div>
+      </div>
+      <div class="sheet-actions">
+        <button class="btn" type="button" data-close="playerFeeSheet">닫기</button>
+        <button class="btn primary" type="button" id="pfSaveBtn">저장</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Settings Sheet -->
 <div class="backdrop" id="settingsSheet">
   <div class="sheet">
@@ -1251,6 +1286,7 @@ button:disabled { opacity: 0.35; pointer-events: none; }
   let doublesPairs = [];
   let doublesMatches = [];
   let activeTab = sessionStorage.getItem('pp_tab') || 'ranking';
+  if (activeTab !== 'ranking' && activeTab !== 'doubles') activeTab = 'ranking';
   let activeDivision = sessionStorage.getItem('pp_div') || '전체';
   let activeDoublesFilter = sessionStorage.getItem('pp_doubles_filter') || 'ALL';
   let adminPin = sessionStorage.getItem('pp_admin_pin') || '';
@@ -1261,6 +1297,7 @@ button:disabled { opacity: 0.35; pointer-events: none; }
   let detailPlayerId = null;
   let editingPairId = null;
   let detailPairId = null;
+  let feePlayerId = null;
   let confirmCallback = null;
 
   const $ = (id) => document.getElementById(id);
@@ -1442,7 +1479,7 @@ button:disabled { opacity: 0.35; pointer-events: none; }
 
     const modeLabel = meta.rank_mode === 'manual' ? '수동 순위제' : (meta.rank_mode === 'points' ? '점수제' : '승패 자동');
     $('adminBar').style.display = adminUnlocked ? 'grid' : 'none';
-    $('btnNewMatch').textContent = activeTab === 'doubles' ? '+ 복식 기록' : '+ 승패 입력';
+    $('btnNewMatch').textContent = '+ 승패 입력';
     $('adminToggleBtn').classList.toggle('active', adminUnlocked);
     $('adminToggleText').textContent = adminUnlocked ? '관리 중 · 잠그기' : '관리자';
     $('footNote').textContent = adminUnlocked
@@ -1451,9 +1488,8 @@ button:disabled { opacity: 0.35; pointer-events: none; }
 
     document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('active', b.dataset.tab === activeTab));
     $('rankingCard').style.display = activeTab === 'ranking' ? 'block' : 'none';
-    $('matchesCard').style.display = activeTab === 'matches' ? 'block' : 'none';
+    $('matchesCard').style.display = 'none';
     $('doublesSection').style.display = activeTab === 'doubles' ? 'flex' : 'none';
-    $('doublesAdminBtns').style.display = adminUnlocked ? 'inline-flex' : 'none';
 
     const divs = ['전체', ...Array.from(new Set(sorted.map(p => (p.division || '').trim()).filter(Boolean)))];
     if (!divs.includes(activeDivision)) activeDivision = '전체';
@@ -1619,131 +1655,53 @@ button:disabled { opacity: 0.35; pointer-events: none; }
       });
     }
 
-    // Doubles
-    const sortedPairs = sortDoublesPairs(doublesPairs);
-    const totalFee = sortedPairs.reduce((acc, p) => acc + (p.losses || 0) * 1000, 0);
-    const paidFee = sortedPairs.reduce((acc, p) => acc + Math.min((p.losses || 0) * 1000, Math.max(0, p.paid_amount || 0)), 0);
+    // Per-player unpaid fees (복식 탭)
+    const feePlayers = [...players].sort((a, b) => {
+      const owedA = Math.max(0, (a.doubles_fee_total || 0) - (a.doubles_fee_paid || 0));
+      const owedB = Math.max(0, (b.doubles_fee_total || 0) - (b.doubles_fee_paid || 0));
+      if (owedB !== owedA) return owedB - owedA;
+      const tDiff = (b.doubles_fee_total || 0) - (a.doubles_fee_total || 0);
+      if (tDiff !== 0) return tDiff;
+      return (a.name || '').localeCompare(b.name || '');
+    });
+    const totalFee = feePlayers.reduce((acc, p) => acc + Math.max(0, p.doubles_fee_total || 0), 0);
+    const paidFee = feePlayers.reduce((acc, p) => acc + Math.min(Math.max(0, p.doubles_fee_total || 0), Math.max(0, p.doubles_fee_paid || 0)), 0);
     const owedFee = Math.max(0, totalFee - paidFee);
     $('dfTotal').textContent = formatWon(totalFee);
     $('dfPaid').textContent = formatWon(paidFee);
     $('dfOwed').textContent = formatWon(owedFee);
     $('dfOwed').classList.toggle('owed', owedFee > 0);
     $('dfOwed').classList.toggle('paid', owedFee === 0);
-    $('doublesPairCount').textContent = String(sortedPairs.length);
+    $('feePlayerCount').textContent = String(feePlayers.length);
+    $('feeHint').textContent = adminUnlocked ? '버튼으로 바로 추가·정산' : '항목을 눌러 상세 보기';
 
-    // Filter chips: 전체 / 미납만 / 사람별
-    const playerFilterValid = activeDoublesFilter === 'ALL' || activeDoublesFilter === 'OWED' || players.some(p => p.id === activeDoublesFilter);
-    if (!playerFilterValid) {
-      activeDoublesFilter = 'ALL';
-      sessionStorage.setItem('pp_doubles_filter', 'ALL');
-    }
-    const chipBox = $('doublesFilterChips');
-    chipBox.innerHTML = '';
-    const mkChip = (val, label, extraCls = '') => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'chip' + (extraCls ? ' ' + extraCls : '') + (activeDoublesFilter === val ? ' active' : '');
-      btn.textContent = label;
-      btn.addEventListener('click', () => {
-        activeDoublesFilter = val;
-        sessionStorage.setItem('pp_doubles_filter', val);
-        render();
-      });
-      chipBox.appendChild(btn);
-    };
-    const owedCount = sortedPairs.filter(p => (p.losses || 0) * 1000 > Math.min((p.losses || 0) * 1000, Math.max(0, p.paid_amount || 0))).length;
-    mkChip('ALL', '전체');
-    mkChip('OWED', owedCount > 0 ? `미납만 ${owedCount}` : '미납만', 'owed-chip');
-    players.forEach(p => mkChip(p.id, p.name));
-
-    const filteredPairs = sortedPairs.filter(p => {
-      const pTotal = (p.losses || 0) * 1000;
-      const pPaid = Math.min(pTotal, Math.max(0, p.paid_amount || 0));
-      const pOwed = Math.max(0, pTotal - pPaid);
-      if (activeDoublesFilter === 'OWED') return pOwed > 0;
-      if (activeDoublesFilter !== 'ALL') {
-        return p.player1_id === activeDoublesFilter || p.player2_id === activeDoublesFilter;
-      }
-      return true;
-    });
-
-    const fSum = $('doublesFilterSummary');
-    if (activeDoublesFilter === 'ALL' || !sortedPairs.length) {
-      fSum.style.display = 'none';
+    const pfList = $('playerFeeList');
+    pfList.innerHTML = '';
+    if (!feePlayers.length) {
+      pfList.innerHTML = '<div class="empty">등록된 선수가 없어요.</div>';
     } else {
-      const fWins = filteredPairs.reduce((a, p) => a + (p.wins || 0), 0);
-      const fLosses = filteredPairs.reduce((a, p) => a + (p.losses || 0), 0);
-      const fOwed = filteredPairs.reduce((a, p) => {
-        const t = (p.losses || 0) * 1000;
-        return a + Math.max(0, t - Math.min(t, Math.max(0, p.paid_amount || 0)));
-      }, 0);
-      if (activeDoublesFilter === 'OWED') {
-        fSum.textContent = `미납 조합 ${filteredPairs.length}팀 · 합계 ${formatWon(fOwed)}`;
-      } else {
-        const pl = players.find(x => x.id === activeDoublesFilter);
-        fSum.textContent = `${pl ? pl.name : ''} 포함 ${filteredPairs.length}조합 · 합산 ${fWins}승 ${fLosses}패 · 미납 ${formatWon(fOwed)}`;
-      }
-      fSum.style.display = 'block';
-    }
-
-    const filteredDoublesMatches = (activeDoublesFilter === 'ALL' || activeDoublesFilter === 'OWED')
-      ? doublesMatches
-      : doublesMatches.filter(m => {
-          const wp = sortedPairs.find(x => x.id === m.win_pair_id);
-          const lp = sortedPairs.find(x => x.id === m.lose_pair_id);
-          const inWin = wp && (wp.player1_id === activeDoublesFilter || wp.player2_id === activeDoublesFilter);
-          const inLose = lp && (lp.player1_id === activeDoublesFilter || lp.player2_id === activeDoublesFilter);
-          return inWin || inLose;
-        });
-    $('doublesMatchCount').textContent = String(filteredDoublesMatches.length);
-
-    const dpList = $('doublesPairList');
-    dpList.innerHTML = '';
-    if (!sortedPairs.length) {
-      dpList.innerHTML = `<div class="empty">${adminUnlocked ? '[+ 복식 기록]이나 [+ 조합 추가]로 첫 팀을 등록해 보세요.' : '아직 등록된 복식 조합이 없어요.'}</div>`;
-    } else if (!filteredPairs.length) {
-      if (activeDoublesFilter === 'OWED') {
-        dpList.innerHTML = '<div class="empty">미납된 조합이 없어요! 🎉</div>';
-      } else {
-        const pl = players.find(x => x.id === activeDoublesFilter);
-        dpList.innerHTML = `<div class="empty">${pl ? pl.name : '선택한 선수'}님이 낀 복식 조합이 아직 없어요.</div>`;
-      }
-    } else {
-      filteredPairs.forEach(p => {
-        const idx = sortedPairs.findIndex(x => x.id === p.id);
-        const rank = idx + 1;
-        const pTotal = (p.losses || 0) * 1000;
-        const pPaid = Math.min(pTotal, Math.max(0, p.paid_amount || 0));
+      feePlayers.forEach(p => {
+        const pTotal = Math.max(0, p.doubles_fee_total || 0);
+        const pPaid = Math.min(pTotal, Math.max(0, p.doubles_fee_paid || 0));
         const pOwed = Math.max(0, pTotal - pPaid);
-        const streak = getDoublesStreak(p.id);
+
+        const wrap = document.createElement('div');
+        wrap.className = 'rank-row-wrap';
 
         const row = document.createElement('button');
         row.type = 'button';
         row.className = 'rank-row';
-        row.addEventListener('click', () => openDoublesDetail(p.id));
-
-        const num = document.createElement('div');
-        num.className = 'rank-num' + (rank === 1 ? ' top1' : rank === 2 ? ' top2' : rank === 3 ? ' top3' : '');
-        num.textContent = rank;
+        row.addEventListener('click', () => openPlayerFeeSheet(p.id));
 
         const main = document.createElement('div');
         main.className = 'rank-main';
-        const nl = document.createElement('div');
-        nl.className = 'rank-name-line';
-        const nm = document.createElement('span');
+        const nm = document.createElement('div');
         nm.className = 'rank-name';
-        nm.textContent = pairLabel(p);
-        nl.appendChild(nm);
-        if (streak) {
-          const sbBadge = document.createElement('span');
-          sbBadge.className = 'badge ' + (streak.type === 'W' ? 'win' : 'loss');
-          sbBadge.textContent = streak.type === 'W' ? `${streak.count}연승` : `${streak.count}연패`;
-          nl.appendChild(sbBadge);
-        }
+        nm.textContent = p.name;
         const sub = document.createElement('div');
         sub.className = 'rank-sub';
-        sub.textContent = `${p.wins || 0}승 ${p.losses || 0}패 · 승률 ${winRate(p)}%`;
-        main.appendChild(nl);
+        sub.textContent = pTotal === 0 ? '미납 내역 없음' : `누적 ${formatWon(pTotal)} · 정산 ${formatWon(pPaid)}`;
+        main.appendChild(nm);
         main.appendChild(sub);
 
         const right = document.createElement('div');
@@ -1751,80 +1709,38 @@ button:disabled { opacity: 0.35; pointer-events: none; }
         const owedEl = document.createElement('div');
         owedEl.className = 'pair-owed' + (pOwed === 0 ? ' clear' : '');
         owedEl.textContent = pTotal === 0 ? '0원' : (pOwed === 0 ? '정산 완료' : `미납 ${formatWon(pOwed)}`);
-        const subFee = document.createElement('div');
-        subFee.className = 'pair-sub-fee';
-        subFee.textContent = pTotal === 0 ? '패배 없음' : `누적 ${formatWon(pTotal)}`;
         right.appendChild(owedEl);
-        right.appendChild(subFee);
 
-        row.appendChild(num);
         row.appendChild(main);
         row.appendChild(right);
-        dpList.appendChild(row);
-      });
-    }
-
-    const dmList = $('doublesMatchList');
-    dmList.innerHTML = '';
-    if (!filteredDoublesMatches.length) {
-      dmList.innerHTML = '<div class="empty">표시할 복식 경기가 없어요.</div>';
-    } else {
-      filteredDoublesMatches.forEach(m => {
-        const item = document.createElement('div');
-        item.className = 'match-row';
-        const top = document.createElement('div');
-        top.className = 'match-top';
-        const left = document.createElement('span');
-        left.style.cssText = 'display:inline-flex;align-items:center;gap:6px;';
-        const dt = document.createElement('span');
-        dt.textContent = m.match_date || '-';
-        const fc = document.createElement('span');
-        fc.className = 'fee-chip';
-        fc.textContent = `패배 +${formatWon(m.fee || 1000)}`;
-        left.appendChild(dt);
-        left.appendChild(fc);
-        top.appendChild(left);
+        wrap.appendChild(row);
 
         if (adminUnlocked) {
-          const del = document.createElement('button');
-          del.type = 'button';
-          del.style.cssText = 'min-height:30px;padding:0 10px;border-radius:999px;background:var(--red-bg);color:var(--red);font-size:12px;font-weight:600;';
-          del.textContent = '삭제';
-          del.addEventListener('click', () => {
-            askConfirm('복식 경기 삭제', '이 복식 경기를 삭제하고 승패·회비를 되돌릴까요?', async () => {
-              const { error } = await sb.rpc('pp_delete_doubles_match', { p_pin: adminPin, p_match_id: m.id });
-              if (error) { showToast(showError(error)); return; }
-              showToast('복식 경기를 삭제했어요.');
-              fetchAll();
-            });
+          const btns = document.createElement('div');
+          btns.style.cssText = 'display:inline-flex;gap:4px;flex-shrink:0;';
+          const addBtn = document.createElement('button');
+          addBtn.type = 'button';
+          addBtn.className = 'mini-btn';
+          addBtn.textContent = '+1천';
+          addBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await savePlayerFee(p.id, pTotal + 1000, pPaid, `${p.name} +1,000원 부과했어요.`);
           });
-          top.appendChild(del);
+          btns.appendChild(addBtn);
+          if (pOwed > 0) {
+            const payBtn = document.createElement('button');
+            payBtn.type = 'button';
+            payBtn.className = 'mini-btn primary';
+            payBtn.textContent = '완납';
+            payBtn.addEventListener('click', async (e) => {
+              e.stopPropagation();
+              await savePlayerFee(p.id, pTotal, pTotal, `${p.name} 전액 정산 완료!`);
+            });
+            btns.appendChild(payBtn);
+          }
+          wrap.appendChild(btns);
         }
-
-        const body = document.createElement('div');
-        body.className = 'match-body';
-        const wn = document.createElement('div');
-        wn.className = 'match-player';
-        wn.textContent = `${m.win_label || ''} 승`;
-        const sc = document.createElement('div');
-        sc.className = 'match-score';
-        sc.textContent = m.score || '-';
-        const ln = document.createElement('div');
-        ln.className = 'match-player loser';
-        ln.textContent = m.lose_label || '';
-        body.appendChild(wn);
-        body.appendChild(sc);
-        body.appendChild(ln);
-
-        item.appendChild(top);
-        item.appendChild(body);
-        if (m.note) {
-          const n = document.createElement('div');
-          n.className = 'match-note';
-          n.textContent = m.note;
-          item.appendChild(n);
-        }
-        dmList.appendChild(item);
+        pfList.appendChild(wrap);
       });
     }
 
@@ -2114,8 +2030,69 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     openSheet('doublesDetailSheet');
   }
 
+  async function savePlayerFee(playerId, total, paid, toastMsg) {
+    if (!sb) return;
+    const t = Math.max(0, Math.round(Number(total) || 0));
+    const p = Math.max(0, Math.min(t, Math.round(Number(paid) || 0)));
+    const { error } = await sb.rpc('pp_update_player_fee', {
+      p_pin: adminPin,
+      p_player_id: playerId,
+      p_fee_total: t,
+      p_fee_paid: p
+    });
+    if (error) { showToast(showError(error)); return; }
+    if (toastMsg) showToast(toastMsg);
+    fetchAll();
+  }
+
+  function openPlayerFeeSheet(playerId) {
+    const p = players.find(x => x.id === playerId);
+    if (!p) return;
+    feePlayerId = p.id;
+    const total = Math.max(0, p.doubles_fee_total || 0);
+    const paid = Math.min(total, Math.max(0, p.doubles_fee_paid || 0));
+    const owed = Math.max(0, total - paid);
+
+    $('pfName').textContent = p.name;
+    $('pfSub').textContent = total === 0 ? '아직 부과된 회비 없음' : (owed === 0 ? '정산 완료' : `남은 미납 ${formatWon(owed)}`);
+    $('pfTotalView').textContent = formatWon(total);
+    $('pfPaidView').textContent = formatWon(paid);
+    $('pfOwedView').textContent = formatWon(owed);
+    $('pfOwedView').classList.toggle('owed', owed > 0);
+    $('pfOwedView').classList.toggle('paid', owed === 0);
+    $('pfTotalInput').value = String(total);
+    $('pfPaidInput').value = String(paid);
+    $('pfAdminPanel').style.display = adminPin ? 'flex' : 'none';
+    openSheet('playerFeeSheet');
+  }
+
+  $('pfAdd1kBtn').addEventListener('click', async () => {
+    const p = players.find(x => x.id === feePlayerId); if (!p) return;
+    closeSheet('playerFeeSheet');
+    await savePlayerFee(p.id, (p.doubles_fee_total || 0) + 1000, p.doubles_fee_paid || 0, `${p.name} +1,000원 부과했어요.`);
+  });
+  $('pfAdd500Btn').addEventListener('click', async () => {
+    const p = players.find(x => x.id === feePlayerId); if (!p) return;
+    closeSheet('playerFeeSheet');
+    await savePlayerFee(p.id, (p.doubles_fee_total || 0) + 500, p.doubles_fee_paid || 0, `${p.name} +500원 부과했어요.`);
+  });
+  $('pfPay1kBtn').addEventListener('click', async () => {
+    const p = players.find(x => x.id === feePlayerId); if (!p) return;
+    closeSheet('playerFeeSheet');
+    await savePlayerFee(p.id, p.doubles_fee_total || 0, (p.doubles_fee_paid || 0) + 1000, `${p.name} 1,000원 정산 완료!`);
+  });
+  $('pfPayAllBtn').addEventListener('click', async () => {
+    const p = players.find(x => x.id === feePlayerId); if (!p) return;
+    closeSheet('playerFeeSheet');
+    await savePlayerFee(p.id, p.doubles_fee_total || 0, p.doubles_fee_total || 0, `${p.name} 전액 정산 완료!`);
+  });
+  $('pfSaveBtn').addEventListener('click', async () => {
+    const p = players.find(x => x.id === feePlayerId); if (!p) return;
+    closeSheet('playerFeeSheet');
+    await savePlayerFee(p.id, $('pfTotalInput').value, $('pfPaidInput').value, `${p.name} 미납금을 저장했어요.`);
+  });
+
   $('btnNewMatch').addEventListener('click', () => {
-    if (activeTab === 'doubles') { openDoublesMatchSheet(); return; }
     const sorted = sortPlayers(players);
     if (sorted.length < 2) { showToast('최소 2명의 선수가 필요해요.'); return; }
     const wSel = $('mWinner'), lSel = $('mLoser');
