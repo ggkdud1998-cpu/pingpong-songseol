@@ -2143,7 +2143,7 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     const p = players.find(x => x.id === playerId);
     const prevSnapshot = p ? { ...p } : null;
     if (p) {
-      const today = getKstToday();
+      const today = todayKST();
       const d = getDailyFee(p);
       const feeDelta = deltaLosses * 1000;
       const newDailyTotal = Math.max(0, d.total + feeDelta);
@@ -2186,7 +2186,7 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     const p = players.find(x => x.id === playerId);
     const prevSnapshot = p ? { ...p } : null;
     if (p) {
-      p.daily_fee_date = getKstToday();
+      p.daily_fee_date = todayKST();
       p.daily_fee_total = dt;
       p.daily_fee_paid = dp;
       p.doubles_fee_total = tt;
@@ -2251,7 +2251,7 @@ button:disabled { opacity: 0.35; pointer-events: none; }
   $('btnResetDaily').addEventListener('click', () => {
     askConfirm('오늘 정산 초기화', '오늘 정산금만 0원으로 초기화할까요? 누적 회비와 복식 패배 랭킹은 그대로 유지돼요.', async () => {
       const prevPlayers = players.map(p => ({ ...p }));
-      const today = getKstToday();
+      const today = todayKST();
       players.forEach(p => { p.daily_fee_date = today; p.daily_fee_total = 0; p.daily_fee_paid = 0; });
       render();
       showToast('오늘 정산금을 초기화했어요. (누적 유지)');
