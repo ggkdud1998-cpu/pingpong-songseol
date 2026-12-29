@@ -1402,6 +1402,27 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     const owed = Math.max(0, total - paid);
     return { total, paid, owed, isToday };
   }
+  function assignRanks(sortedList) {
+    // 표준 공동 순위 (1, 2, 3, 3, 5): 복식 패배 수가 같으면 같은 순위 + 공동 표시
+    const rankMap = new Map();
+    const countByLoss = new Map();
+    sortedList.forEach(p => {
+      const ls = Number(p.losses) || 0;
+      countByLoss.set(ls, (countByLoss.get(ls) || 0) + 1);
+    });
+    let currentRank = 1;
+    sortedList.forEach((p, idx) => {
+      const ls = Number(p.losses) || 0;
+      if (idx > 0 && ls !== (Number(sortedList[idx - 1].losses) || 0)) {
+        currentRank = idx + 1;
+      }
+      rankMap.set(p.id, {
+        rank: currentRank,
+        isTie: (countByLoss.get(ls) || 0) > 1
+      });
+    });
+    return rankMap;
+  }
   function getRankMedal(rank) {
     if (rank === 1) return { emoji: '🎖️', cls: 'm1' };
     if (rank === 2) return { emoji: '🥈', cls: 'm2' };
@@ -1543,9 +1564,17 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     $('supportBank').textContent = meta.donation_bank || '카카오뱅크';
     $('supportAccNum').textContent = meta.donation_account || '3333390295324';
 
+    const rankMap = assignRanks(sorted);
     const hasAnyLoss = sorted.some(p => (Number(p.losses) || 0) > 0);
     const totalCumFeeHero = sorted.reduce((acc, p) => acc + Math.max(0, Number(p.doubles_fee_total) || 0), 0);
-    $('statTop1').textContent = hasAnyLoss && sorted.length ? `${sorted[0].name} 🎖️` : (sorted.length ? '경기 전' : '-');
+    const top1Players = sorted.filter(p => (rankMap.get(p.id)?.rank) === 1);
+    if (hasAnyLoss && top1Players.length === 1) {
+      $('statTop1').textContent = `${top1Players[0].name} 🎖️`;
+    } else if (hasAnyLoss && top1Players.length > 1) {
+      $('statTop1').textContent = `${top1Players[0].name} 외 ${top1Players.length - 1}명 🎖️`;
+    } else {
+      $('statTop1').textContent = sorted.length ? '경기 전' : '-';
+    }
     $('statPlayers').textContent = `${sorted.length}명`;
     $('statMatches').textContent = formatWon(totalCumFeeHero);
 
@@ -1583,8 +1612,8 @@ button:disabled { opacity: 0.35; pointer-events: none; }
       rankList.innerHTML = `<div class="empty">${adminUnlocked ? '[+ 선수 추가]로 동아리원을 등록해 보세요.' : '아직 등록된 선수가 없어요.'}</div>`;
     } else {
       filtered.forEach(p => {
-        const idx = sorted.findIndex(x => x.id === p.id);
-        const rank = idx + 1;
+        const info = rankMap.get(p.id) || { rank: sorted.findIndex(x => x.id === p.id) + 1, isTie: false };
+        const rank = info.rank;
         const pTotal = Math.max(0, Number(p.doubles_fee_total) || 0);
         const pLosses = Number(p.losses) || 0;
 
@@ -1598,7 +1627,7 @@ button:disabled { opacity: 0.35; pointer-events: none; }
 
         const num = document.createElement('div');
         num.className = 'rank-num' + (rank === 1 ? ' top1' : rank === 2 ? ' top2' : rank === 3 ? ' top3' : '');
-        num.textContent = rank;
+        num.textContent = String(rank);
 
         const main = document.createElement('div');
         main.className = 'rank-main';
@@ -1614,6 +1643,12 @@ button:disabled { opacity: 0.35; pointer-events: none; }
           md.className = `rank-medal ${medal.cls}`;
           md.textContent = medal.emoji;
           nl.appendChild(md);
+        }
+        if (info.isTie) {
+          const tb = document.createElement('span');
+          tb.className = 'badge';
+          tb.textContent = `공동 ${rank}위`;
+          nl.appendChild(tb);
         }
         if (p.division) {
           const b = document.createElement('span');
@@ -1845,7 +1880,9 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     const pPaid = Math.min(pTotal, Math.max(0, Number(p.doubles_fee_paid) || 0));
     const pOwed = Math.max(0, pTotal - pPaid);
 
-    const dMedal = getRankMedal(idx + 1);
+    const rankMap = assignRanks(sorted);
+    const info = rankMap.get(id) || { rank: idx + 1, isTie: false };
+    const dMedal = getRankMedal(info.rank);
     $('dName').innerHTML = '';
     $('dName').appendChild(document.createTextNode(p.name));
     if (dMedal) {
@@ -1856,7 +1893,7 @@ button:disabled { opacity: 0.35; pointer-events: none; }
       $('dName').appendChild(md);
     }
     $('dSub').textContent = [p.division, p.style].filter(Boolean).join(' · ') || '동아리 멤버';
-    $('dRank').textContent = `${idx + 1}위`;
+    $('dRank').textContent = info.isTie ? `공동 ${info.rank}위` : `${info.rank}위`;
     $('dWL').textContent = `${Number(p.losses) || 0}패`;
     $('dPts').textContent = formatWon(pTotal);
 
