@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>내일은 탁구왕 송설</title>
 <meta name="description" content="내일은 탁구왕 송설 동아리 실시간 탁구 랭킹">
-<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://osztegdtibtknaervjeg.supabase.co" crossorigin>
+<link rel="dns-prefetch" href="https://osztegdtibtknaervjeg.supabase.co">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
@@ -69,16 +71,16 @@ body {
   gap: 14px;
 }
 
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea, a { font: inherit; color: inherit; touch-action: manipulation; }
 button {
   appearance: none;
   border: none;
   background: none;
   cursor: pointer;
   padding: 0;
-  transition: transform 120ms ease-out, opacity 120ms ease-out;
+  transition: transform 80ms ease-out, opacity 80ms ease-out;
 }
-button:active { transform: scale(0.97); }
+button:active { transform: scale(0.95); opacity: 0.8; }
 button:disabled { opacity: 0.35; pointer-events: none; }
 
 .topbar {
@@ -1512,6 +1514,39 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     return fallback || '처리 중 오류가 발생했어요.';
   }
 
+  const CACHE_KEY = 'pp_cache_v1';
+  let refreshTimer = null;
+
+  function loadCache() {
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return false;
+      const c = JSON.parse(raw);
+      if (c && Array.isArray(c.players)) {
+        if (c.meta) meta = c.meta;
+        players = c.players;
+        if (Array.isArray(c.comments)) comments = c.comments;
+        render();
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  function saveCache() {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ meta, players, comments, ts: Date.now() }));
+    } catch {}
+  }
+
+  function scheduleFetch(delayMs = 250) {
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      fetchAll();
+    }, delayMs);
+  }
+
   async function fetchAll() {
     if (!sb) {
       $('setupNotice').style.display = 'block';
@@ -1529,26 +1564,22 @@ button:disabled { opacity: 0.35; pointer-events: none; }
       return;
     }
 
-    const [mRes, pRes, rRes, cRes, dpRes, dmRes] = await Promise.all([
+    // 현재 화면에 표시되는 3개 테이블만 조회 (불필요한 3개 테이블 조회 제거)
+    const [mRes, pRes, cRes] = await Promise.all([
       sb.from('pp_meta').select('*').eq('id', 1).maybeSingle(),
       sb.from('pp_players').select('*'),
-      sb.from('pp_matches').select('*').order('match_date', { ascending: false }).order('created_at', { ascending: false }).limit(100),
-      sb.from('pp_comments').select('*').order('created_at', { ascending: false }).limit(100),
-      sb.from('pp_doubles_pairs').select('*'),
-      sb.from('pp_doubles_matches').select('*').order('match_date', { ascending: false }).order('created_at', { ascending: false }).limit(100)
+      sb.from('pp_comments').select('*').order('created_at', { ascending: false }).limit(100)
     ]);
 
-    if (mRes.error || pRes.error || rRes.error) {
+    if (mRes.error || pRes.error) {
       $('setupNotice').style.display = 'block';
       $('setupNotice').textContent = 'DB 연결 오류: supabase_setup.sql 실행 여부와 config.js 키를 확인해 주세요.';
     } else {
       $('setupNotice').style.display = 'none';
       if (mRes.data) meta = mRes.data;
       players = pRes.data || [];
-      matches = rRes.data || [];
       comments = (cRes && !cRes.error && cRes.data) ? cRes.data : [];
-      doublesPairs = (dpRes && !dpRes.error && dpRes.data) ? dpRes.data : [];
-      doublesMatches = (dmRes && !dmRes.error && dmRes.data) ? dmRes.data : [];
+      saveCache();
     }
     render();
   }
@@ -1838,10 +1869,18 @@ button:disabled { opacity: 0.35; pointer-events: none; }
           del.textContent = '삭제';
           del.addEventListener('click', () => {
             askConfirm('댓글 삭제', '이 댓글을 삭제할까요?', async () => {
-              const { error } = await sb.rpc('pp_delete_comment', { p_pin: adminPin, p_comment_id: c.id });
-              if (error) { showToast(showError(error)); return; }
+              const prevComments = comments.slice();
+              comments = comments.filter(x => x.id !== c.id);
+              render();
               showToast('댓글을 삭제했어요.');
-              fetchAll();
+              const { error } = await sb.rpc('pp_delete_comment', { p_pin: adminPin, p_comment_id: c.id });
+              if (error) {
+                comments = prevComments;
+                render();
+                showToast(showError(error));
+                return;
+              }
+              saveCache();
             });
           });
           top.appendChild(del);
@@ -1913,14 +1952,21 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     document.querySelectorAll('#pinDots .pin-dot').forEach((d, i) => d.classList.toggle('filled', i < pinInput.length));
   }
 
+  let pinChecking = false;
   async function tryPinSubmit() {
+    if (pinChecking) return;
     if (!sb) {
       $('pinError').textContent = 'Supabase 연결 후 관리자 기능을 쓸 수 있어요.';
       pinInput = '';
       updatePinDots();
       return;
     }
+    pinChecking = true;
+    $('pinError').style.color = 'var(--quiet)';
+    $('pinError').textContent = '확인 중...';
     const { data, error } = await sb.rpc('pp_verify_pin', { p_pin: pinInput });
+    pinChecking = false;
+    $('pinError').style.color = '';
     if (error) {
       $('pinError').textContent = '서버 확인에 실패했어요. 잠시 후 다시 시도하세요.';
       pinInput = '';
@@ -2094,15 +2140,39 @@ button:disabled { opacity: 0.35; pointer-events: none; }
 
   async function addDoublesLoss(playerId, deltaLosses, toastMsg) {
     if (!sb) return;
+    const p = players.find(x => x.id === playerId);
+    const prevSnapshot = p ? { ...p } : null;
+    if (p) {
+      const today = getKstToday();
+      const d = getDailyFee(p);
+      const feeDelta = deltaLosses * 1000;
+      const newDailyTotal = Math.max(0, d.total + feeDelta);
+      const newDailyPaid = Math.min(newDailyTotal, d.paid);
+      const newTotal = Math.max(0, (Number(p.doubles_fee_total) || 0) + feeDelta);
+      const newPaid = Math.min(newTotal, Math.max(0, Number(p.doubles_fee_paid) || 0));
+      p.daily_fee_date = today;
+      p.daily_fee_total = newDailyTotal;
+      p.daily_fee_paid = newDailyPaid;
+      p.doubles_fee_total = newTotal;
+      p.doubles_fee_paid = newPaid;
+      p.losses = Math.max(0, (Number(p.losses) || 0) + deltaLosses);
+      render();
+      if (toastMsg) showToast(toastMsg);
+    }
     const { error } = await sb.rpc('pp_add_doubles_loss', {
       p_pin: adminPin,
       p_player_id: playerId,
       p_delta_losses: deltaLosses,
       p_fee_per_loss: 1000
     });
-    if (error) { showToast(showError(error)); return; }
-    if (toastMsg) showToast(toastMsg);
-    fetchAll();
+    if (error) {
+      if (p && prevSnapshot) Object.assign(p, prevSnapshot);
+      render();
+      showToast(showError(error));
+      return;
+    }
+    saveCache();
+    scheduleFetch(600);
   }
 
   async function savePlayerFeeV2(playerId, dailyTotal, dailyPaid, totalFee, paidFee, losses, toastMsg) {
@@ -2112,6 +2182,19 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     const tt = Math.max(0, Math.round(Number(totalFee) || 0));
     const tp = Math.max(0, Math.min(tt, Math.round(Number(paidFee) || 0)));
     const ls = losses === null || losses === undefined ? null : Math.max(0, Math.round(Number(losses) || 0));
+
+    const p = players.find(x => x.id === playerId);
+    const prevSnapshot = p ? { ...p } : null;
+    if (p) {
+      p.daily_fee_date = getKstToday();
+      p.daily_fee_total = dt;
+      p.daily_fee_paid = dp;
+      p.doubles_fee_total = tt;
+      p.doubles_fee_paid = tp;
+      if (ls !== null) p.losses = ls;
+      render();
+      if (toastMsg) showToast(toastMsg);
+    }
     const { error } = await sb.rpc('pp_update_player_fee_v2', {
       p_pin: adminPin,
       p_player_id: playerId,
@@ -2121,9 +2204,14 @@ button:disabled { opacity: 0.35; pointer-events: none; }
       p_paid_fee: tp,
       p_losses: ls
     });
-    if (error) { showToast(showError(error)); return; }
-    if (toastMsg) showToast(toastMsg);
-    fetchAll();
+    if (error) {
+      if (p && prevSnapshot) Object.assign(p, prevSnapshot);
+      render();
+      showToast(showError(error));
+      return;
+    }
+    saveCache();
+    scheduleFetch(600);
   }
 
   function openPlayerFeeSheet(playerId) {
@@ -2162,10 +2250,20 @@ button:disabled { opacity: 0.35; pointer-events: none; }
 
   $('btnResetDaily').addEventListener('click', () => {
     askConfirm('오늘 정산 초기화', '오늘 정산금만 0원으로 초기화할까요? 누적 회비와 복식 패배 랭킹은 그대로 유지돼요.', async () => {
-      const { error } = await sb.rpc('pp_reset_daily_fees', { p_pin: adminPin });
-      if (error) { showToast(showError(error)); return; }
+      const prevPlayers = players.map(p => ({ ...p }));
+      const today = getKstToday();
+      players.forEach(p => { p.daily_fee_date = today; p.daily_fee_total = 0; p.daily_fee_paid = 0; });
+      render();
       showToast('오늘 정산금을 초기화했어요. (누적 유지)');
-      fetchAll();
+      const { error } = await sb.rpc('pp_reset_daily_fees', { p_pin: adminPin });
+      if (error) {
+        players = prevPlayers;
+        render();
+        showToast(showError(error));
+        return;
+      }
+      saveCache();
+      scheduleFetch(600);
     });
   });
 
@@ -2365,10 +2463,18 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     if (!p) return;
     closeSheet('detailSheet');
     askConfirm('선수 삭제', `'${p.name}' 선수를 랭킹에서 삭제할까요?`, async () => {
-      const { error } = await sb.rpc('pp_delete_player', { p_pin: adminPin, p_player_id: p.id });
-      if (error) { showToast(showError(error)); return; }
+      const prevPlayers = players.slice();
+      players = players.filter(x => x.id !== p.id);
+      render();
       showToast('선수를 삭제했어요.');
-      fetchAll();
+      const { error } = await sb.rpc('pp_delete_player', { p_pin: adminPin, p_player_id: p.id });
+      if (error) {
+        players = prevPlayers;
+        render();
+        showToast(showError(error));
+        return;
+      }
+      saveCache();
     });
   });
 
@@ -2437,17 +2543,22 @@ button:disabled { opacity: 0.35; pointer-events: none; }
       return;
     }
     $('cError').textContent = '';
-    const btn = $('cSubmitBtn');
-    btn.disabled = true;
-    const { error } = await sb.rpc('pp_add_comment', { p_nickname: nick || '익명', p_content: body });
-    btn.disabled = false;
+    const finalNick = nick || '익명';
+    const tempId = 'tmp-' + Date.now();
+    const prevComments = comments.slice();
+    comments = [{ id: tempId, nickname: finalNick, content: body, created_at: new Date().toISOString() }, ...comments];
+    $('cBody').value = '';
+    render();
+    showToast('댓글을 남겼어요!');
+    const { error } = await sb.rpc('pp_add_comment', { p_nickname: finalNick, p_content: body });
     if (error) {
+      comments = prevComments;
+      $('cBody').value = body;
+      render();
       $('cError').textContent = '댓글 등록에 실패했어요. 잠시 후 다시 시도하세요.';
       return;
     }
-    $('cBody').value = '';
-    showToast('댓글을 남겼어요!');
-    fetchAll();
+    scheduleFetch(600);
   });
 
   $('copyAccBtn').addEventListener('click', () => {
@@ -2466,16 +2577,14 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     }
   });
 
+  loadCache();
   fetchAll();
 
   if (sb) {
     sb.channel('pp-live')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'pp_meta' }, fetchAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'pp_players' }, fetchAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'pp_matches' }, fetchAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'pp_comments' }, fetchAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'pp_doubles_pairs' }, fetchAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'pp_doubles_matches' }, fetchAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pp_meta' }, () => scheduleFetch(250))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pp_players' }, () => scheduleFetch(250))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pp_comments' }, () => scheduleFetch(250))
       .subscribe();
   }
 })();
