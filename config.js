@@ -1,5 +1,5 @@
-// Supabase 프로젝트 설정 (Dashboard > Project Settings > API 에서 복사)
+// 내일은 탁구왕 송설 · Supabase 공용 서버 설정
 window.PINGPONG_CONFIG = {
-  SUPABASE_URL: "여기에_SUPABASE_URL_입력",
-  SUPABASE_ANON_KEY: "여기에_SUPABASE_ANON_KEY_입력"
+  SUPABASE_URL: 'https://osztegdtibtknaervjeg.supabase.co',
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9zenRlZ2R0aWJ0a25hZXJ2amVnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg1MDAwMDgsImV4cCI6MjExNDA3NjAwOH0.7DEUOp5C-BUp9jKehuHwZkv70zZHCwj3upf4CDrzpd0'
 };
