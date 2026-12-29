@@ -465,6 +465,27 @@ button:disabled { opacity: 0.35; pointer-events: none; }
 .doubles-card-pad .section-head {
   margin-bottom: 6px;
 }
+.filter-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0 6px;
+}
+.filter-chips::-webkit-scrollbar { display: none; }
+.chip.owed-chip.active {
+  background: var(--red);
+  color: #FFFFFF;
+}
+.filter-summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--quiet);
+  background: var(--fill);
+  border-radius: 10px;
+  padding: 7px 10px;
+  margin-bottom: 6px;
+}
 
 .comments-card {
   background: var(--card);
@@ -809,6 +830,8 @@ button:disabled { opacity: 0.35; pointer-events: none; }
           <button type="button" class="mini-btn primary" id="btnNewDoublesMatch">+ 복식 기록</button>
         </div>
       </div>
+      <div class="filter-chips" id="doublesFilterChips"></div>
+      <div class="filter-summary" id="doublesFilterSummary" style="display:none;"></div>
       <div class="rank-list" id="doublesPairList"></div>
     </div>
 
@@ -1229,6 +1252,7 @@ button:disabled { opacity: 0.35; pointer-events: none; }
   let doublesMatches = [];
   let activeTab = sessionStorage.getItem('pp_tab') || 'ranking';
   let activeDivision = sessionStorage.getItem('pp_div') || '전체';
+  let activeDoublesFilter = sessionStorage.getItem('pp_doubles_filter') || 'ALL';
   let adminPin = sessionStorage.getItem('pp_admin_pin') || '';
   let pinInput = '';
   let selectedScore = '3:1';
@@ -1606,14 +1630,87 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     $('dfOwed').classList.toggle('owed', owedFee > 0);
     $('dfOwed').classList.toggle('paid', owedFee === 0);
     $('doublesPairCount').textContent = String(sortedPairs.length);
-    $('doublesMatchCount').textContent = String(doublesMatches.length);
+
+    // Filter chips: 전체 / 미납만 / 사람별
+    const playerFilterValid = activeDoublesFilter === 'ALL' || activeDoublesFilter === 'OWED' || players.some(p => p.id === activeDoublesFilter);
+    if (!playerFilterValid) {
+      activeDoublesFilter = 'ALL';
+      sessionStorage.setItem('pp_doubles_filter', 'ALL');
+    }
+    const chipBox = $('doublesFilterChips');
+    chipBox.innerHTML = '';
+    const mkChip = (val, label, extraCls = '') => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip' + (extraCls ? ' ' + extraCls : '') + (activeDoublesFilter === val ? ' active' : '');
+      btn.textContent = label;
+      btn.addEventListener('click', () => {
+        activeDoublesFilter = val;
+        sessionStorage.setItem('pp_doubles_filter', val);
+        render();
+      });
+      chipBox.appendChild(btn);
+    };
+    const owedCount = sortedPairs.filter(p => (p.losses || 0) * 1000 > Math.min((p.losses || 0) * 1000, Math.max(0, p.paid_amount || 0))).length;
+    mkChip('ALL', '전체');
+    mkChip('OWED', owedCount > 0 ? `미납만 ${owedCount}` : '미납만', 'owed-chip');
+    players.forEach(p => mkChip(p.id, p.name));
+
+    const filteredPairs = sortedPairs.filter(p => {
+      const pTotal = (p.losses || 0) * 1000;
+      const pPaid = Math.min(pTotal, Math.max(0, p.paid_amount || 0));
+      const pOwed = Math.max(0, pTotal - pPaid);
+      if (activeDoublesFilter === 'OWED') return pOwed > 0;
+      if (activeDoublesFilter !== 'ALL') {
+        return p.player1_id === activeDoublesFilter || p.player2_id === activeDoublesFilter;
+      }
+      return true;
+    });
+
+    const fSum = $('doublesFilterSummary');
+    if (activeDoublesFilter === 'ALL' || !sortedPairs.length) {
+      fSum.style.display = 'none';
+    } else {
+      const fWins = filteredPairs.reduce((a, p) => a + (p.wins || 0), 0);
+      const fLosses = filteredPairs.reduce((a, p) => a + (p.losses || 0), 0);
+      const fOwed = filteredPairs.reduce((a, p) => {
+        const t = (p.losses || 0) * 1000;
+        return a + Math.max(0, t - Math.min(t, Math.max(0, p.paid_amount || 0)));
+      }, 0);
+      if (activeDoublesFilter === 'OWED') {
+        fSum.textContent = `미납 조합 ${filteredPairs.length}팀 · 합계 ${formatWon(fOwed)}`;
+      } else {
+        const pl = players.find(x => x.id === activeDoublesFilter);
+        fSum.textContent = `${pl ? pl.name : ''} 포함 ${filteredPairs.length}조합 · 합산 ${fWins}승 ${fLosses}패 · 미납 ${formatWon(fOwed)}`;
+      }
+      fSum.style.display = 'block';
+    }
+
+    const filteredDoublesMatches = (activeDoublesFilter === 'ALL' || activeDoublesFilter === 'OWED')
+      ? doublesMatches
+      : doublesMatches.filter(m => {
+          const wp = sortedPairs.find(x => x.id === m.win_pair_id);
+          const lp = sortedPairs.find(x => x.id === m.lose_pair_id);
+          const inWin = wp && (wp.player1_id === activeDoublesFilter || wp.player2_id === activeDoublesFilter);
+          const inLose = lp && (lp.player1_id === activeDoublesFilter || lp.player2_id === activeDoublesFilter);
+          return inWin || inLose;
+        });
+    $('doublesMatchCount').textContent = String(filteredDoublesMatches.length);
 
     const dpList = $('doublesPairList');
     dpList.innerHTML = '';
     if (!sortedPairs.length) {
       dpList.innerHTML = `<div class="empty">${adminUnlocked ? '[+ 복식 기록]이나 [+ 조합 추가]로 첫 팀을 등록해 보세요.' : '아직 등록된 복식 조합이 없어요.'}</div>`;
+    } else if (!filteredPairs.length) {
+      if (activeDoublesFilter === 'OWED') {
+        dpList.innerHTML = '<div class="empty">미납된 조합이 없어요! 🎉</div>';
+      } else {
+        const pl = players.find(x => x.id === activeDoublesFilter);
+        dpList.innerHTML = `<div class="empty">${pl ? pl.name : '선택한 선수'}님이 낀 복식 조합이 아직 없어요.</div>`;
+      }
     } else {
-      sortedPairs.forEach((p, idx) => {
+      filteredPairs.forEach(p => {
+        const idx = sortedPairs.findIndex(x => x.id === p.id);
         const rank = idx + 1;
         const pTotal = (p.losses || 0) * 1000;
         const pPaid = Math.min(pTotal, Math.max(0, p.paid_amount || 0));
@@ -1669,10 +1766,10 @@ button:disabled { opacity: 0.35; pointer-events: none; }
 
     const dmList = $('doublesMatchList');
     dmList.innerHTML = '';
-    if (!doublesMatches.length) {
-      dmList.innerHTML = '<div class="empty">아직 기록된 복식 경기가 없어요.</div>';
+    if (!filteredDoublesMatches.length) {
+      dmList.innerHTML = '<div class="empty">표시할 복식 경기가 없어요.</div>';
     } else {
-      doublesMatches.forEach(m => {
+      filteredDoublesMatches.forEach(m => {
         const item = document.createElement('div');
         item.className = 'match-row';
         const top = document.createElement('div');
