@@ -346,6 +346,131 @@ button:disabled { opacity: 0.35; pointer-events: none; }
 .match-score { background: var(--fill); border-radius: 10px; padding: 4px 10px; font-size: 14px; font-weight: 800; white-space: nowrap; flex-shrink: 0; }
 .match-note { font-size: 12px; color: var(--quiet); }
 
+.comments-card {
+  background: var(--card);
+  border-radius: 20px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.comments-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.comments-title {
+  font-size: 15px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.comments-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--quiet);
+  background: var(--fill);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.comment-form-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.comment-input {
+  appearance: none;
+  border: none;
+  background: var(--fill);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--text);
+  outline: none;
+  min-height: 44px;
+  width: 100%;
+}
+.comment-input:focus { box-shadow: 0 0 0 2px var(--key); }
+.comment-nick { max-width: 112px; flex-shrink: 0; }
+.comment-submit {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--key);
+  color: var(--on-key);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.comment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.comment-item {
+  background: var(--fill);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.comment-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.comment-author-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.comment-author {
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.comment-time {
+  font-size: 11px;
+  color: var(--quiet);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.comment-del {
+  min-height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--red-bg);
+  color: var(--red);
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.comment-body {
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.comment-empty {
+  text-align: center;
+  padding: 14px 8px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
 .support-card {
   background: var(--card);
   border-radius: 20px;
@@ -528,6 +653,27 @@ button:disabled { opacity: 0.35; pointer-events: none; }
 
   <div class="card" id="matchesCard" style="display:none;">
     <div class="rank-list" id="matchList"></div>
+  </div>
+
+  <div class="comments-card" id="commentsCard">
+    <div class="comments-head">
+      <div class="comments-title">
+        <span>익명 댓글</span>
+        <span class="comments-count" id="commentCount">0</span>
+      </div>
+      <span class="hint">누구나 자유롭게 남겨요</span>
+    </div>
+    <form class="comment-form" id="commentForm">
+      <div class="comment-form-row">
+        <input class="comment-input comment-nick" id="cNick" type="text" maxlength="20" placeholder="익명" aria-label="닉네임 (선택)">
+        <input class="comment-input" id="cBody" type="text" maxlength="300" placeholder="응원이나 한마디 남겨보세요" aria-label="댓글 내용">
+        <button class="comment-submit" id="cSubmitBtn" type="submit">등록</button>
+      </div>
+      <div class="error-text" id="cError" style="text-align:left;min-height:0;"></div>
+    </form>
+    <div class="comment-list" id="commentList">
+      <div class="comment-empty">아직 댓글이 없어요. 첫 한마디를 남겨보세요!</div>
+    </div>
   </div>
 
   <div class="support-card">
@@ -733,7 +879,8 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     <div class="field">
       <label for="sRankMode">순위 결정 방식</label>
       <select id="sRankMode">
-        <option value="points">점수제 (승패 시 포인트 자동 증감)</option>
+        <option value="record">승패 자동 (승수·득실·승률순)</option>
+        <option value="points">점수제 (경기 시 포인트 자동 증감)</option>
         <option value="manual">수동 순위제 (관리자가 순서 직접 조정)</option>
       </select>
     </div>
@@ -760,12 +907,13 @@ button:disabled { opacity: 0.35; pointer-events: none; }
   let meta = {
     club_name: '내일은 탁구왕 송설',
     season: '2026 겨울 시즌 · 누구나 조회 가능',
-    rank_mode: 'points',
+    rank_mode: 'record',
     donation_bank: '카카오뱅크',
     donation_account: '3333390295324'
   };
   let players = [];
   let matches = [];
+  let comments = [];
   let activeTab = sessionStorage.getItem('pp_tab') || 'ranking';
   let activeDivision = sessionStorage.getItem('pp_div') || '전체';
   let adminPin = sessionStorage.getItem('pp_admin_pin') || '';
@@ -804,10 +952,37 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     const arr = [...list];
     if (meta.rank_mode === 'manual') {
       arr.sort((a, b) => (a.sort_order ?? 9999) - (b.sort_order ?? 9999) || (b.points || 0) - (a.points || 0));
+    } else if (meta.rank_mode === 'points') {
+      arr.sort((a, b) => (b.points || 0) - (a.points || 0) || ((b.wins || 0) - (b.losses || 0)) - ((a.wins || 0) - (a.losses || 0)) || winRate(b) - winRate(a) || (a.name || '').localeCompare(b.name || ''));
     } else {
-      arr.sort((a, b) => (b.points || 0) - (a.points || 0) || ((b.wins || 0) - (b.losses || 0)) - ((a.wins || 0) - (a.losses || 0)) || (a.name || '').localeCompare(b.name || ''));
+      // record 모드: 승-패 득실 → 승수 → 승률 → 점수 → 이름 순으로 항상 자동 정렬
+      arr.sort((a, b) => {
+        const diffA = (a.wins || 0) - (a.losses || 0);
+        const diffB = (b.wins || 0) - (b.losses || 0);
+        if (diffB !== diffA) return diffB - diffA;
+        const wDiff = (b.wins || 0) - (a.wins || 0);
+        if (wDiff !== 0) return wDiff;
+        const gA = (a.wins || 0) + (a.losses || 0);
+        const gB = (b.wins || 0) + (b.losses || 0);
+        if ((gB > 0) !== (gA > 0)) return gB > 0 ? 1 : -1;
+        const rDiff = winRate(b) - winRate(a);
+        if (rDiff !== 0) return rDiff;
+        const pDiff = (b.points || 0) - (a.points || 0);
+        if (pDiff !== 0) return pDiff;
+        return (a.name || '').localeCompare(b.name || '');
+      });
     }
     return arr;
+  }
+  function formatCommentTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${mm}.${dd} ${hh}:${mi}`;
   }
   function getStreak(playerId) {
     let count = 0, type = null;
@@ -851,10 +1026,11 @@ button:disabled { opacity: 0.35; pointer-events: none; }
       return;
     }
 
-    const [mRes, pRes, rRes] = await Promise.all([
+    const [mRes, pRes, rRes, cRes] = await Promise.all([
       sb.from('pp_meta').select('*').eq('id', 1).maybeSingle(),
       sb.from('pp_players').select('*'),
-      sb.from('pp_matches').select('*').order('match_date', { ascending: false }).order('created_at', { ascending: false }).limit(100)
+      sb.from('pp_matches').select('*').order('match_date', { ascending: false }).order('created_at', { ascending: false }).limit(100),
+      sb.from('pp_comments').select('*').order('created_at', { ascending: false }).limit(100)
     ]);
 
     if (mRes.error || pRes.error || rRes.error) {
@@ -865,6 +1041,7 @@ button:disabled { opacity: 0.35; pointer-events: none; }
       if (mRes.data) meta = mRes.data;
       players = pRes.data || [];
       matches = rRes.data || [];
+      comments = (cRes && !cRes.error && cRes.data) ? cRes.data : [];
     }
     render();
   }
@@ -880,15 +1057,17 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     $('supportBank').textContent = meta.donation_bank || '카카오뱅크';
     $('supportAccNum').textContent = meta.donation_account || '3333390295324';
 
-    $('statTop1').textContent = matches.length && sorted.length ? sorted[0].name : (sorted.length ? '경기 전' : '-');
+    const hasAnyGame = matches.length > 0 || sorted.some(p => (p.wins || 0) + (p.losses || 0) > 0);
+    $('statTop1').textContent = hasAnyGame && sorted.length ? sorted[0].name : (sorted.length ? '경기 전' : '-');
     $('statPlayers').textContent = `${sorted.length}명`;
     $('statMatches').textContent = `${matches.length}경기`;
 
+    const modeLabel = meta.rank_mode === 'manual' ? '수동 순위제' : (meta.rank_mode === 'points' ? '점수제' : '승패 자동');
     $('adminBar').style.display = adminUnlocked ? 'grid' : 'none';
     $('adminToggleBtn').classList.toggle('active', adminUnlocked);
     $('adminToggleText').textContent = adminUnlocked ? '관리 중 · 잠그기' : '관리자';
     $('footNote').textContent = adminUnlocked
-      ? `관리자 모드 (${meta.rank_mode === 'manual' ? '수동 순위제' : '점수제'}) · 모든 폰에 실시간 반영돼요.`
+      ? `관리자 모드 (${modeLabel}) · 모든 폰에 실시간 반영돼요.`
       : '조회 전용 모드 · 승패 입력과 랭킹 조정은 관리자만 할 수 있어요.';
 
     document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('active', b.dataset.tab === activeTab));
@@ -964,10 +1143,10 @@ button:disabled { opacity: 0.35; pointer-events: none; }
         right.className = 'rank-right';
         const pts = document.createElement('div');
         pts.className = 'rank-pts';
-        pts.textContent = meta.rank_mode === 'manual' ? `${winRate(p)}%` : `${p.points || 1000}점`;
+        pts.textContent = meta.rank_mode === 'points' ? `${p.points || 1000}점` : `${winRate(p)}%`;
         const rt = document.createElement('div');
         rt.className = 'rank-rate';
-        rt.textContent = meta.rank_mode === 'manual' ? `${p.points || 1000}점` : `승률 ${winRate(p)}%`;
+        rt.textContent = meta.rank_mode === 'points' ? `승률 ${winRate(p)}%` : `${p.points || 1000}점`;
         right.appendChild(pts);
         right.appendChild(rt);
 
@@ -1058,12 +1237,68 @@ button:disabled { opacity: 0.35; pointer-events: none; }
         matchList.appendChild(item);
       });
     }
+
+    // Anonymous Comments
+    $('commentCount').textContent = String(comments.length);
+    const commentList = $('commentList');
+    commentList.innerHTML = '';
+    if (!comments.length) {
+      commentList.innerHTML = '<div class="comment-empty">아직 댓글이 없어요. 첫 한마디를 남겨보세요!</div>';
+    } else {
+      comments.forEach(c => {
+        const item = document.createElement('div');
+        item.className = 'comment-item';
+
+        const top = document.createElement('div');
+        top.className = 'comment-top';
+
+        const aw = document.createElement('div');
+        aw.className = 'comment-author-wrap';
+        const author = document.createElement('span');
+        author.className = 'comment-author';
+        author.textContent = c.nickname || '익명';
+        const tm = document.createElement('span');
+        tm.className = 'comment-time';
+        tm.textContent = formatCommentTime(c.created_at);
+        aw.appendChild(author);
+        aw.appendChild(tm);
+        top.appendChild(aw);
+
+        if (adminUnlocked) {
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'comment-del';
+          del.textContent = '삭제';
+          del.addEventListener('click', () => {
+            askConfirm('댓글 삭제', '이 댓글을 삭제할까요?', async () => {
+              const { error } = await sb.rpc('pp_delete_comment', { p_pin: adminPin, p_comment_id: c.id });
+              if (error) { showToast(showError(error)); return; }
+              showToast('댓글을 삭제했어요.');
+              fetchAll();
+            });
+          });
+          top.appendChild(del);
+        }
+
+        const body = document.createElement('div');
+        body.className = 'comment-body';
+        body.textContent = c.content || '';
+
+        item.appendChild(top);
+        item.appendChild(body);
+        commentList.appendChild(item);
+      });
+    }
   }
 
   async function swapPlayers(idA, idB) {
     if (!sb) return;
+    const prevMode = meta.rank_mode;
     const { error } = await sb.rpc('pp_swap_order', { p_pin: adminPin, p_id_a: idA, p_id_b: idB });
     if (error) { showToast(showError(error)); return; }
+    if (prevMode !== 'manual') {
+      showToast('수동 순위제로 전환했어요. (설정에서 승패 자동 복구 가능)');
+    }
     fetchAll();
   }
 
@@ -1314,6 +1549,30 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     if (fn) fn();
   });
 
+  $('commentForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!sb) { $('cError').textContent = '서버 연결 후 댓글을 남길 수 있어요.'; return; }
+    const nick = $('cNick').value.trim();
+    const body = $('cBody').value.trim();
+    if (!body) {
+      $('cError').textContent = '댓글 내용을 입력해 주세요.';
+      $('cBody').focus();
+      return;
+    }
+    $('cError').textContent = '';
+    const btn = $('cSubmitBtn');
+    btn.disabled = true;
+    const { error } = await sb.rpc('pp_add_comment', { p_nickname: nick || '익명', p_content: body });
+    btn.disabled = false;
+    if (error) {
+      $('cError').textContent = '댓글 등록에 실패했어요. 잠시 후 다시 시도하세요.';
+      return;
+    }
+    $('cBody').value = '';
+    showToast('댓글을 남겼어요!');
+    fetchAll();
+  });
+
   $('copyAccBtn').addEventListener('click', () => {
     const num = $('supportAccNum').textContent.trim();
     const fallback = () => {
@@ -1337,6 +1596,7 @@ button:disabled { opacity: 0.35; pointer-events: none; }
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pp_meta' }, fetchAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pp_players' }, fetchAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pp_matches' }, fetchAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pp_comments' }, fetchAll)
       .subscribe();
   }
 })();
