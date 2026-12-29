@@ -2110,8 +2110,6 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     openSheet('matchSheet');
   });
 
-  $('btnNewDoublesMatch').addEventListener('click', openDoublesMatchSheet);
-  $('btnNewPair').addEventListener('click', () => openDoublesPairSheet(null));
   $('dpLosses').addEventListener('input', updatePairFeeHint);
   $('dpPaid').addEventListener('input', updatePairFeeHint);
 
