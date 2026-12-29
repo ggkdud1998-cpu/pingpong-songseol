@@ -1535,7 +1535,7 @@ button:disabled { opacity: 0.35; pointer-events: none; }
 
     const hasAnyLoss = sorted.some(p => (Number(p.losses) || 0) > 0);
     const totalCumFeeHero = sorted.reduce((acc, p) => acc + Math.max(0, Number(p.doubles_fee_total) || 0), 0);
-    $('statTop1').textContent = hasAnyLoss && sorted.length ? sorted[0].name : (sorted.length ? '경기 전' : '-');
+    $('statTop1').textContent = hasAnyLoss && sorted.length ? `${sorted[0].name} 👑` : (sorted.length ? '경기 전' : '-');
     $('statPlayers').textContent = `${sorted.length}명`;
     $('statMatches').textContent = formatWon(totalCumFeeHero);
 
@@ -1596,7 +1596,7 @@ button:disabled { opacity: 0.35; pointer-events: none; }
         nl.className = 'rank-name-line';
         const nm = document.createElement('span');
         nm.className = 'rank-name';
-        nm.textContent = p.name;
+        nm.textContent = rank === 1 ? `${p.name} 👑` : p.name;
         nl.appendChild(nm);
         if (p.division) {
           const b = document.createElement('span');
@@ -1828,7 +1828,7 @@ button:disabled { opacity: 0.35; pointer-events: none; }
     const pPaid = Math.min(pTotal, Math.max(0, Number(p.doubles_fee_paid) || 0));
     const pOwed = Math.max(0, pTotal - pPaid);
 
-    $('dName').textContent = p.name;
+    $('dName').textContent = idx === 0 ? `${p.name} 👑` : p.name;
     $('dSub').textContent = [p.division, p.style].filter(Boolean).join(' · ') || '동아리 멤버';
     $('dRank').textContent = `${idx + 1}위`;
     $('dWL').textContent = `${Number(p.losses) || 0}패`;
